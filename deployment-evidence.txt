@@ -1,0 +1,230 @@
+STREAMINGAPP – KUBERNETES DEPLOYMENT EVIDENCE
+=================================================
+
+Project: StreamingApp – Container Orchestration and Scaling on Azure
+Kubernetes namespace: streamingapp
+Azure region: centralindia
+Resource group: rg-streamingapp-dev (deleted after deployment work)
+AKS cluster: aks-streamingapp-dev (deleted with resource group)
+
+IMPORTANT EVIDENCE NOTE
+-----------------------
+This document consolidates deployment details and command results previously
+shared during the project. These are historical records, not fresh command
+executions. The Azure resource group and AKS cluster have since been deleted.
+Do not present this file as proof that the cluster is currently running.
+
+1. KUBERNETES SERVICES
+----------------------
+
+Command:
+kubectl get services -n streamingapp
+
+Previously recorded service details:
+NAME              TYPE        CLUSTER-IP      PORT(S)
+adminservice      ClusterIP   10.0.111.209   3003/TCP
+authservice       ClusterIP   10.0.53.248    3001/TCP
+chatservice       ClusterIP   10.0.236.52    3004/TCP
+frontend          ClusterIP   10.0.238.75    80/TCP
+mongodb           ClusterIP   10.0.41.65     27017/TCP
+streamingservice  ClusterIP   10.0.10.190    3002/TCP
+
+2. KUBERNETES DEPLOYMENTS
+-------------------------
+
+Command:
+kubectl get deployments -n streamingapp
+
+Previously deployed application components:
+- frontend
+- authservice
+- streamingservice
+- adminservice
+- chatservice
+
+Exact historical READY, UP-TO-DATE, AVAILABLE and replica counts were
+not retained in the available conversation records.
+
+3. KUBERNETES PODS
+------------------
+
+Command:
+kubectl get pods -n streamingapp
+
+Previously deployed components included:
+- Frontend
+- Auth Service
+- Streaming Service
+- Admin Service
+- Chat Service
+- MongoDB
+
+Exact historical pod names, restart counts and status rows were not retained.
+No invented Running rows are included.
+
+4. HORIZONTAL POD AUTOSCALER
+----------------------------
+
+Command:
+kubectl get hpa -n streamingapp
+
+Previously recorded HPA details:
+NAME                 REFERENCE                    TARGETS   MINPODS   MAXPODS
+streamingservice-hpa Deployment/streamingservice  1%/70%    1         3
+
+Configuration:
+- Minimum replicas: 1
+- Maximum replicas: 3
+- CPU utilization target: 70%
+- Scaling metric: CPU utilization
+
+The HPA was initially observed with 2 replicas and later scaled down to 1
+when CPU utilization was below the target. The exact timestamped full
+kubectl table was not retained.
+
+5. GATEWAY
+----------
+
+Command:
+kubectl get gateway -n streamingapp
+
+Previously confirmed configuration:
+- Gateway: streamingapp-gateway
+- GatewayClass: approuting-istio
+- Public address: 4.188.64.43
+- Accepted: True
+- Programmed: True
+- ResolvedRefs: True
+
+6. HTTPROUTE
+------------
+
+Command:
+kubectl get httproute -n streamingapp
+
+Previously confirmed configuration:
+- HTTPRoute: streamingapp-routes
+- Accepted: True
+- ResolvedRefs: True
+
+Configured path routing:
+- /                  -> frontend:80
+- /api               -> authservice:3001
+- /api/streaming      -> streamingservice:3002
+- /api/admin          -> adminservice:3003
+- /api/chat           -> chatservice:3004
+- /socket.io          -> chatservice:3004
+
+7. PERSISTENT VOLUME CLAIMS
+---------------------------
+
+Command:
+kubectl get pvc -n streamingapp
+
+Previously configured MongoDB storage:
+NAME        STORAGECLASS   CAPACITY
+mongodb-pvc managed-csi    8Gi
+
+MongoDB was deployed as a StatefulSet with one replica and a PersistentVolumeClaim.
+
+8. HELM RELEASE
+---------------
+
+Command:
+helm list -n streamingapp
+
+Previously confirmed release details:
+- Release: streamingapp
+- Chart: streamingapp-1.0.0
+- Status: deployed
+- App Version: 1.0.3
+
+Helm chart structure included:
+- Chart.yaml
+- values.yaml
+- templates/deployment.yaml
+- templates/service.yaml
+- templates/gateway.yaml
+- templates/httproute.yaml
+- templates/hpa.yaml
+
+9. HELM HISTORY AND ROLLBACK
+----------------------------
+
+Commands:
+helm history streamingapp -n streamingapp
+
+helm rollback streamingapp 5 -n streamingapp `
+  --server-side=true `
+  --force-conflicts `
+  --wait `
+  --timeout 5m
+
+Previously reported rollback result:
+Rollback was a success! Happy Helming!
+
+The rollback was followed by this rollout check.
+
+10. STREAMING SERVICE ROLLOUT
+-----------------------------
+
+Command:
+kubectl rollout status deployment/streamingservice -n streamingapp
+
+Previously reported output:
+deployment "streamingservice" successfully rolled out
+
+11. APPLICATION AND STORAGE CONFIGURATION
+-----------------------------------------
+
+Application components:
+- Frontend: React application served by Nginx, port 80
+- Auth Service: Node.js/Express, port 3001
+- Streaming Service: Node.js/Express, port 3002
+- Admin Service: Node.js/Express, port 3003
+- Chat Service: Node.js/Express and Socket.IO, port 3004
+- MongoDB: port 27017
+
+Azure Storage:
+- Storage account: streamingappstorage2026
+- Blob container: videos
+- Blob container: thumbnails
+
+Identity:
+- Managed Identity: streamingapp-identity
+- AKS Workload Identity was configured for the Streaming Service and Admin Service.
+- Blob access used Microsoft Entra Workload Identity rather than embedding a
+  storage account key in application configuration.
+
+12. APPLICATION VERIFICATION
+----------------------------
+
+Previously reported project verification included:
+- User registration endpoint reached the Auth Service and returned the
+  expected validation response when required fields were omitted.
+- The frontend authentication API path and Auth Service CORS configuration
+  were corrected.
+- The application was later reported by the user as working completely.
+- Video, admin upload and chat functionality were part of the deployed
+  application verification.
+
+This document does not contain a fresh browser test, current public endpoint
+check, or current Azure resource status.
+
+13. USEFUL COMMANDS FOR A FUTURE DEPLOYMENT
+------------------------------------------
+
+kubectl get pods -n streamingapp
+kubectl get services -n streamingapp
+kubectl get deployments -n streamingapp
+kubectl get hpa -n streamingapp
+kubectl get gateway -n streamingapp
+kubectl get httproute -n streamingapp
+kubectl get pvc -n streamingapp
+helm list -n streamingapp
+helm history streamingapp -n streamingapp
+helm status streamingapp -n streamingapp
+kubectl rollout status deployment/streamingservice -n streamingapp
+
+END OF DOCUMENT
+===============
