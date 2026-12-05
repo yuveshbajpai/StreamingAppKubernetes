@@ -169,6 +169,27 @@ kubectl get deployments -n streamingapp
 kubectl get pvc -n streamingapp
 kubectl describe pods -n streamingapp
 ```
+kubectl get hpa -n streamingapp
+
+NAME                 REFERENCE                    TARGETS   MINPODS   MAXPODS
+streamingservice-hpa Deployment/streamingservice  1%/70%    1         3
+
+kubectl get services -n streamingapp
+
+NAME              TYPE        CLUSTER-IP      PORT(S)
+adminservice      ClusterIP   10.0.111.209   3003/TCP
+authservice       ClusterIP   10.0.53.248    3001/TCP
+chatservice       ClusterIP   10.0.236.52    3004/TCP
+frontend          ClusterIP   10.0.238.75    80/TCP
+mongodb           ClusterIP   10.0.41.65     27017/TCP
+streamingservice  ClusterIP   10.0.10.190    3002/TCP
+
+helm list -n streamingapp
+
+Release: streamingapp
+Chart: streamingapp-1.0.0
+Status: deployed
+App Version: 1.0.3
 
 ## Application Routing
 
