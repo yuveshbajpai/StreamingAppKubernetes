@@ -13,7 +13,7 @@ import { CloudUpload } from '@mui/icons-material';
 import { styled } from '@mui/material/styles';
 import axios from 'axios';
 
-const STREAMING_API = 'http://localhost:3002/api';
+const ADMIN_API = process.env.REACT_APP_ADMIN_API_URL || '/api/admin';
 
 const Input = styled('input')({
   display: 'none',
@@ -94,7 +94,7 @@ export const VideoUpload = () => {
 
     try {
       // First, get pre-signed URLs for both files
-      const urlsResponse = await axios.post(`${STREAMING_API}/admin/videos/upload-urls`, {
+      const urlsResponse = await axios.post(`${ADMIN_API}/videos/upload-urls`, {
         videoFileName: videoFile.name,
         thumbnailFileName: thumbnailFile.name,
       });
@@ -116,7 +116,7 @@ export const VideoUpload = () => {
       });
 
       // Create video record
-      await axios.post(`${STREAMING_API}/admin/videos`, {
+      await axios.post(`${ADMIN_API}/videos`, {
         ...formData,
         s3Key: videoKey,
         thumbnailUrl: thumbnailKey,

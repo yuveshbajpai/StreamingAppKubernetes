@@ -1,45 +1,71 @@
-const { S3Client } = require('@aws-sdk/client-s3');
 
-const buildAwsCredentials = () => {
-  const accessKeyId = process.env.AWS_ACCESS_KEY_ID || process.env.AWS_KEY_ID;
-  const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY || process.env.AWS_SECRET_KEY;
+const {
+  BlobServiceClient,
+  generateBlobSASQueryParameters,
+  BlobSASPermissions,
+  SASProtocol,
+} = require('@azure/storage-blob');
 
-  if (accessKeyId && secretAccessKey) {
-    return { accessKeyId, secretAccessKey };
-  }
+const { DefaultAzureCredential } = require('@azure/identity');
 
-  return undefined;
+const accountName = process.env.AZURE_STORAGE_ACCOUNT_NAME;
+
+if (!accountName) {
+  throw new Error('AZURE_STORAGE_ACCOUNT_NAME is not configured');
+}
+
+const credential = new DefaultAzureCredential();
+
+const blobServiceClient = new BlobServiceClient(
+  `https://${accountName}.blob.core.windows.net`,
+  credential
+);
+
+const getContainerClient = (containerName) =>
+  blobServiceClient.getContainerClient(containerName);
+
+const getBlobClient = (containerName, blobName) =>
+  getContainerClient(containerName).getBlobClient(blobName);
+
+const getUploadUrl = async (containerName, blobName) => {
+  const userDelegationKey = await blobServiceClient.getUserDelegationKey(
+    new Date(Date.now() - 5 * 60 * 1000),
+    new Date(Date.now() + 60 * 60 * 1000)
+  );
+
+  const sasToken = generateBlobSASQueryParameters(
+    {
+      containerName,
+      blobName,
+      permissions: BlobSASPermissions.parse('cw'),
+      startsOn: new Date(Date.now() - 5 * 60 * 1000),
+      expiresOn: new Date(Date.now() + 60 * 60 * 1000),
+      protocol: SASProtocol.Https,
+    },
+    userDelegationKey,
+    accountName
+  ).toString();
+
+  const blobClient = getBlobClient(containerName, blobName);
+
+  return `${blobClient.url}?${sasToken}`;
 };
 
-const s3Client = new S3Client({
-  region: process.env.AWS_REGION,
-  credentials: buildAwsCredentials(),
-});
-
 const buildPublicUrl = (key) => {
-  if (!key) {
-    return null;
-  }
+  if (!key) return null;
 
-  if (/^https?:\/\//i.test(key)) {
-    return key;
-  }
+  if (/^https?:\/\//i.test(key)) return key;
 
-  const cdnBase = process.env.AWS_CDN_URL?.replace(/\/$/, '');
-  if (cdnBase) {
-    return `${cdnBase}/${key}`;
-  }
+  const base = process.env.STREAMING_PUBLIC_URL?.replace(/\/$/, '')
+    || 'http://localhost:3002';
 
-  const bucket = process.env.AWS_S3_BUCKET;
-  const region = process.env.AWS_REGION;
-  if (!bucket || !region) {
-    return key;
-  }
-
-  return `https://${bucket}.s3.${region}.amazonaws.com/${key}`;
+  return `${base}/api/streaming/thumbnails/${encodeURI(key)}`;
 };
 
 module.exports = {
-  s3Client,
+  blobServiceClient,
+  getContainerClient,
+  getBlobClient,
+  getUploadUrl,
   buildPublicUrl,
 };

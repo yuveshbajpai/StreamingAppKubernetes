@@ -1,0 +1,94 @@
+
+{{- $names := dict "frontend" "frontend" "auth" "authservice" "streaming" "streamingservice" "admin" "adminservice" "chat" "chatservice" }}
+{{- range $key, $svc := .Values.services }}
+{{- if $svc.enabled }}
+{{- $appName := index $names $key }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $appName }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    app: {{ $appName }}
+    app.kubernetes.io/managed-by: {{ $.Release.Service }}
+spec:
+  replicas: {{ $svc.replicas }}
+  selector:
+    matchLabels:
+      app: {{ $appName }}
+  template:
+    metadata:
+      labels:
+        app: {{ $appName }}
+        {{- if and (hasKey $svc "workloadIdentity") $svc.workloadIdentity.enabled }}
+        azure.workload.identity/use: "true"
+        {{- end }}
+    spec:
+      {{- if and (hasKey $svc "workloadIdentity") $svc.workloadIdentity.enabled }}
+      serviceAccountName: {{ $svc.workloadIdentity.serviceAccount }}
+      {{- end }}
+      containers:
+        - name: {{ $appName }}
+          image: "{{ $.Values.global.registry }}/{{ $svc.image }}:{{ $svc.tag }}"
+          imagePullPolicy: {{ $.Values.global.imagePullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ $svc.port }}
+              protocol: TCP
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: PORT
+              value: {{ $svc.port | quote }}
+            {{- if ne $key "frontend" }}
+            - name: MONGO_URI
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.database.mongoUriSecret.name }}
+                  key: {{ $.Values.database.mongoUriSecret.key }}
+            {{- end }}
+            {{- if or (eq $key "auth") (eq $key "chat") }}
+            - name: CLIENT_URLS
+              value: {{ $.Values.global.clientUrl | quote }}
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.jwt.existingSecret }}
+                  key: {{ $.Values.jwt.secretKey }}
+            {{- end }}
+            {{- if or (eq $key "streaming") (eq $key "admin") }}
+            - name: AZURE_STORAGE_ACCOUNT_NAME
+              value: {{ $svc.storage.accountName | quote }}
+            - name: AZURE_VIDEO_CONTAINER
+              value: {{ $svc.storage.videoContainer | quote }}
+            - name: AZURE_THUMBNAIL_CONTAINER
+              value: {{ $svc.storage.thumbnailContainer | quote }}
+            {{- end }}
+          readinessProbe:
+            {{- if hasKey $svc.readinessProbe "path" }}
+            httpGet:
+              path: {{ $svc.readinessProbe.path }}
+              port: {{ $svc.port }}
+            {{- else }}
+            tcpSocket:
+              port: {{ $svc.port }}
+            {{- end }}
+            initialDelaySeconds: {{ $svc.readinessProbe.initialDelaySeconds }}
+            periodSeconds: {{ $svc.readinessProbe.periodSeconds }}
+          livenessProbe:
+            {{- if hasKey $svc.livenessProbe "path" }}
+            httpGet:
+              path: {{ $svc.livenessProbe.path }}
+              port: {{ $svc.port }}
+            {{- else }}
+            tcpSocket:
+              port: {{ $svc.port }}
+            {{- end }}
+            initialDelaySeconds: {{ $svc.livenessProbe.initialDelaySeconds }}
+            periodSeconds: {{ $svc.livenessProbe.periodSeconds }}
+          resources:
+            {{- toYaml $svc.resources | nindent 12 }}
+{{- end }}
+{{- end }}
+

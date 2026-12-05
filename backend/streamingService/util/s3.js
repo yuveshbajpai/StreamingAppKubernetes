@@ -1,25 +1,28 @@
-const { S3Client } = require('@aws-sdk/client-s3');
 
-const buildAwsCredentials = () => {
-  const accessKeyId = process.env.AWS_ACCESS_KEY_ID || process.env.AWS_KEY_ID;
-  const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY || process.env.AWS_SECRET_KEY;
+const { BlobServiceClient } = require('@azure/storage-blob');
+const { DefaultAzureCredential } = require('@azure/identity');
 
-  if (accessKeyId && secretAccessKey) {
-    return { accessKeyId, secretAccessKey };
-  }
+const accountName = process.env.AZURE_STORAGE_ACCOUNT_NAME;
 
-  return undefined;
-};
+if (!accountName) {
+  throw new Error('AZURE_STORAGE_ACCOUNT_NAME is not configured');
+}
 
-const s3Client = new S3Client({
-  region: process.env.AWS_REGION,
-  credentials: buildAwsCredentials(),
-});
+const credential = new DefaultAzureCredential();
+
+const blobServiceClient = new BlobServiceClient(
+  `https://${accountName}.blob.core.windows.net`,
+  credential
+);
+
+const getContainerClient = (containerName) =>
+  blobServiceClient.getContainerClient(containerName);
+
+const getBlobClient = (containerName, blobName) =>
+  getContainerClient(containerName).getBlobClient(blobName);
 
 const buildPublicUrl = (key) => {
-  if (!key) {
-    return null;
-  }
+  if (!key) return null;
 
   if (/^https?:\/\//i.test(key)) {
     return key;
@@ -32,14 +35,14 @@ const buildPublicUrl = (key) => {
 const buildStreamUrl = (videoId) => {
   const base = process.env.STREAMING_PUBLIC_URL?.replace(/\/$/, '');
   const path = `/api/streaming/stream/${videoId}`;
-  if (!base) {
-    return path;
-  }
-  return `${base}${path}`;
+
+  return base ? `${base}${path}` : path;
 };
 
 module.exports = {
-  s3Client,
+  blobServiceClient,
+  getContainerClient,
+  getBlobClient,
   buildPublicUrl,
   buildStreamUrl,
 };

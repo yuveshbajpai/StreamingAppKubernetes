@@ -1,21 +1,18 @@
-const { PutObjectCommand, DeleteObjectCommand } = require('@aws-sdk/client-s3');
+
 const fs = require('fs');
-const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 const { Video } = require('../models/video.model');
-const { s3Client, buildPublicUrl } = require('../util/s3');
 
-const bucket = process.env.AWS_S3_BUCKET;
+const {
+  getBlobClient,
+  getUploadUrl,
+  buildPublicUrl,
+} = require('../util/s3');
 
-const ensureBucket = () => {
-  if (!bucket) {
-    throw new Error('AWS_S3_BUCKET is not configured');
-  }
-};
+const VIDEO_CONTAINER = process.env.AZURE_VIDEO_CONTAINER || 'videos';
+const THUMBNAIL_CONTAINER = process.env.AZURE_THUMBNAIL_CONTAINER || 'thumbnails';
 
 const formatVideo = (doc) => {
-  if (!doc) {
-    return null;
-  }
+  if (!doc) return null;
 
   const video = typeof doc.toObject === 'function'
     ? doc.toObject({ versionKey: false })
@@ -46,6 +43,7 @@ const resolveThumbnailData = ({ thumbnailKey, thumbnailUrl }) => {
 const listVideos = async (req, res, next) => {
   try {
     const videos = await Video.find().sort({ createdAt: -1 });
+
     res.json({
       success: true,
       videos: videos.map(formatVideo),
@@ -57,7 +55,6 @@ const listVideos = async (req, res, next) => {
 
 const getUploadUrls = async (req, res, next) => {
   try {
-    ensureBucket();
     const { videoFileName, thumbnailFileName } = req.body;
 
     if (!videoFileName || !thumbnailFileName) {
@@ -72,16 +69,8 @@ const getUploadUrls = async (req, res, next) => {
     const thumbnailKey = `thumbnails/${now}-${thumbnailFileName}`;
 
     const [videoUploadUrl, thumbnailUploadUrl] = await Promise.all([
-      getSignedUrl(
-        s3Client,
-        new PutObjectCommand({ Bucket: bucket, Key: videoKey }),
-        { expiresIn: 3600 },
-      ),
-      getSignedUrl(
-        s3Client,
-        new PutObjectCommand({ Bucket: bucket, Key: thumbnailKey }),
-        { expiresIn: 3600 },
-      ),
+      getUploadUrl(VIDEO_CONTAINER, videoKey),
+      getUploadUrl(THUMBNAIL_CONTAINER, thumbnailKey),
     ]);
 
     res.json({
@@ -98,7 +87,6 @@ const getUploadUrls = async (req, res, next) => {
 
 const getVideoUploadUrl = async (req, res, next) => {
   try {
-    ensureBucket();
     const { videoFileName } = req.body;
 
     if (!videoFileName) {
@@ -108,14 +96,8 @@ const getVideoUploadUrl = async (req, res, next) => {
       });
     }
 
-    const now = Date.now();
-    const videoKey = `videos/${now}-${videoFileName}`;
-
-    const videoUploadUrl = await getSignedUrl(
-      s3Client,
-      new PutObjectCommand({ Bucket: bucket, Key: videoKey }),
-      { expiresIn: 3600 },
-    );
+    const videoKey = `videos/${Date.now()}-${videoFileName}`;
+    const videoUploadUrl = await getUploadUrl(VIDEO_CONTAINER, videoKey);
 
     res.json({
       success: true,
@@ -129,7 +111,6 @@ const getVideoUploadUrl = async (req, res, next) => {
 
 const getThumbnailUploadUrl = async (req, res, next) => {
   try {
-    ensureBucket();
     const { thumbnailFileName } = req.body;
 
     if (!thumbnailFileName) {
@@ -139,13 +120,10 @@ const getThumbnailUploadUrl = async (req, res, next) => {
       });
     }
 
-    const now = Date.now();
-    const thumbnailKey = `thumbnails/${now}-${thumbnailFileName}`;
-
-    const thumbnailUploadUrl = await getSignedUrl(
-      s3Client,
-      new PutObjectCommand({ Bucket: bucket, Key: thumbnailKey }),
-      { expiresIn: 3600 },
+    const thumbnailKey = `thumbnails/${Date.now()}-${thumbnailFileName}`;
+    const thumbnailUploadUrl = await getUploadUrl(
+      THUMBNAIL_CONTAINER,
+      thumbnailKey
     );
 
     res.json({
@@ -158,93 +136,53 @@ const getThumbnailUploadUrl = async (req, res, next) => {
   }
 };
 
-const uploadVideoFile = async (req, res, next) => {
+const uploadFile = async (req, res, next, containerName, prefix, keyName) => {
   try {
-    ensureBucket();
     const { file } = req;
 
     if (!file) {
       return res.status(400).json({
         success: false,
-        message: 'Video file is required',
+        message: `${prefix === 'videos' ? 'Video' : 'Thumbnail'} file is required`,
       });
     }
 
-    const now = Date.now();
-    const videoKey = `videos/${now}-${file.originalname}`;
+    const blobName = `${prefix}/${Date.now()}-${file.originalname}`;
+    const blobClient = getBlobClient(containerName, blobName);
 
-    await s3Client.send(
-      new PutObjectCommand({
-        Bucket: bucket,
-        Key: videoKey,
-        Body: fs.createReadStream(file.path),
-        ContentType: file.mimetype,
-      }),
-    );
+    await blobClient.uploadFile(file.path, {
+      blobHTTPHeaders: {
+        blobContentType: file.mimetype,
+      },
+    });
 
     await fs.promises.unlink(file.path);
 
     res.json({
       success: true,
-      videoKey,
+      [keyName]: blobName,
     });
   } catch (error) {
     if (req.file?.path) {
       try {
         await fs.promises.unlink(req.file.path);
       } catch (cleanupError) {
-        console.error('Failed to cleanup video upload file:', cleanupError);
+        console.error('Failed to clean up upload file:', cleanupError);
       }
     }
+
     next(error);
   }
 };
 
-const uploadThumbnailFile = async (req, res, next) => {
-  try {
-    ensureBucket();
-    const { file } = req;
+const uploadVideoFile = (req, res, next) =>
+  uploadFile(req, res, next, VIDEO_CONTAINER, 'videos', 'videoKey');
 
-    if (!file) {
-      return res.status(400).json({
-        success: false,
-        message: 'Thumbnail file is required',
-      });
-    }
-
-    const now = Date.now();
-    const thumbnailKey = `thumbnails/${now}-${file.originalname}`;
-
-    await s3Client.send(
-      new PutObjectCommand({
-        Bucket: bucket,
-        Key: thumbnailKey,
-        Body: fs.createReadStream(file.path),
-        ContentType: file.mimetype,
-      }),
-    );
-
-    await fs.promises.unlink(file.path);
-
-    res.json({
-      success: true,
-      thumbnailKey,
-    });
-  } catch (error) {
-    if (req.file?.path) {
-      try {
-        await fs.promises.unlink(req.file.path);
-      } catch (cleanupError) {
-        console.error('Failed to cleanup thumbnail upload file:', cleanupError);
-      }
-    }
-    next(error);
-  }
-};
+const uploadThumbnailFile = (req, res, next) =>
+  uploadFile(req, res, next, THUMBNAIL_CONTAINER, 'thumbnails', 'thumbnailKey');
 
 const createVideo = async (req, res, next) => {
   try {
-    ensureBucket();
     const {
       s3Key,
       duration,
@@ -276,7 +214,8 @@ const createVideo = async (req, res, next) => {
     }
 
     const durationSeconds = Number(duration);
-    if (Number.isNaN(durationSeconds) || durationSeconds <= 0) {
+
+    if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
       return res.status(400).json({
         success: false,
         message: 'Duration must be a positive number',
@@ -305,18 +244,14 @@ const createVideo = async (req, res, next) => {
 
 const updateVideo = async (req, res, next) => {
   try {
-    const {
-      thumbnailKey,
-      thumbnailUrl,
-      ...rest
-    } = req.body;
+    const { thumbnailKey, thumbnailUrl, ...rest } = req.body;
 
     const thumbnailData = resolveThumbnailData({ thumbnailKey, thumbnailUrl });
 
     const video = await Video.findByIdAndUpdate(
       req.params.id,
       { ...rest, ...thumbnailData, updatedAt: Date.now() },
-      { new: true },
+      { new: true }
     );
 
     if (!video) {
@@ -337,8 +272,8 @@ const updateVideo = async (req, res, next) => {
 
 const deleteVideo = async (req, res, next) => {
   try {
-    ensureBucket();
     const video = await Video.findById(req.params.id);
+
     if (!video) {
       return res.status(404).json({
         success: false,
@@ -346,26 +281,22 @@ const deleteVideo = async (req, res, next) => {
       });
     }
 
+    const videoBlob = getBlobClient(VIDEO_CONTAINER, video.s3Key);
     const operations = [
-      s3Client.send(new DeleteObjectCommand({
-        Bucket: bucket,
-        Key: video.s3Key,
-      })),
-      video.deleteOne(),
+      videoBlob.deleteIfExists(),
     ];
 
     if (video.thumbnailKey) {
-      operations.push(
-        s3Client.send(
-          new DeleteObjectCommand({
-            Bucket: bucket,
-            Key: video.thumbnailKey,
-          }),
-        ),
+      const thumbnailBlob = getBlobClient(
+        THUMBNAIL_CONTAINER,
+        video.thumbnailKey
       );
+
+      operations.push(thumbnailBlob.deleteIfExists());
     }
 
     await Promise.all(operations);
+    await video.deleteOne();
 
     res.json({
       success: true,
@@ -379,10 +310,11 @@ const deleteVideo = async (req, res, next) => {
 const toggleFeatured = async (req, res, next) => {
   try {
     const { isFeatured } = req.body;
+
     const video = await Video.findByIdAndUpdate(
       req.params.id,
       { isFeatured, updatedAt: Date.now() },
-      { new: true },
+      { new: true }
     );
 
     if (!video) {

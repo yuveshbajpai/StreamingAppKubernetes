@@ -1,0 +1,158 @@
+
+global:
+  namespace: streamingapp
+  registry: streamingappacr2026.azurecr.io
+  imagePullPolicy: Always
+  clientUrl: "http://4.188.64.43"
+
+services:
+  frontend:
+    enabled: true
+    replicas: 1
+    image: streaming-frontend
+    tag: "1.0.3"
+    port: 80
+    serviceType: ClusterIP
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+    readinessProbe:
+      path: /
+      initialDelaySeconds: 5
+      periodSeconds: 10
+    livenessProbe:
+      path: /
+      initialDelaySeconds: 15
+      periodSeconds: 20
+
+  auth:
+    enabled: true
+    replicas: 1
+    image: streaming-auth
+    tag: "1.0.0"
+    port: 3001
+    serviceType: ClusterIP
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+    readinessProbe:
+      path: /health
+      initialDelaySeconds: 15
+      periodSeconds: 10
+    livenessProbe:
+      initialDelaySeconds: 30
+      periodSeconds: 20
+
+  streaming:
+    enabled: true
+    replicas: 2
+    image: streaming-stream
+    tag: "1.0.1"
+    port: 3002
+    serviceType: ClusterIP
+    workloadIdentity:
+      enabled: true
+      serviceAccount: streamingservice-sa
+    storage:
+      accountName: streamingappstorage2026
+      videoContainer: videos
+      thumbnailContainer: thumbnails
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+    readinessProbe:
+      initialDelaySeconds: 15
+      periodSeconds: 10
+    livenessProbe:
+      initialDelaySeconds: 30
+      periodSeconds: 20
+
+  admin:
+    enabled: true
+    replicas: 1
+    image: streaming-admin
+    tag: "1.0.0"
+    port: 3003
+    serviceType: ClusterIP
+    workloadIdentity:
+      enabled: true
+      serviceAccount: adminservice-sa
+    storage:
+      accountName: streamingappstorage2026
+      videoContainer: videos
+      thumbnailContainer: thumbnails
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+    readinessProbe:
+      initialDelaySeconds: 15
+      periodSeconds: 10
+    livenessProbe:
+      initialDelaySeconds: 30
+      periodSeconds: 20
+
+  chat:
+    enabled: true
+    replicas: 1
+    image: streaming-chat
+    tag: "1.0.0"
+    port: 3004
+    serviceType: ClusterIP
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+    readinessProbe:
+      path: /api/health
+      initialDelaySeconds: 15
+      periodSeconds: 10
+    livenessProbe:
+      initialDelaySeconds: 30
+      periodSeconds: 20
+
+database:
+  existing: true
+  serviceName: mongodb
+  port: 27017
+  mongoUriSecret:
+    name: authservice-db
+    key: MONGO_URI
+  authSecret:
+    name: mongodb-auth
+    usernameKey: MONGO_INITDB_ROOT_USERNAME
+    passwordKey: MONGO_INITDB_ROOT_PASSWORD
+
+jwt:
+  existingSecret: streamingapp-secret
+  secretKey: JWT_SECRET
+
+gateway:
+  enabled: true
+  name: streamingapp-gateway
+  className: approuting-istio
+  httpRouteName: streamingapp-routes
+
+autoscaling:
+  enabled: true
+  minReplicas: 1
+  maxReplicas: 3
+  targetCPUUtilizationPercentage: 70

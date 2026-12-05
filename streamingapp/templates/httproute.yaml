@@ -1,0 +1,59 @@
+
+{{- if .Values.gateway.enabled }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ .Values.gateway.httpRouteName }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  parentRefs:
+    - name: {{ .Values.gateway.name }}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api/streaming
+      backendRefs:
+        - name: streamingservice
+          port: 3002
+
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api/admin
+      backendRefs:
+        - name: adminservice
+          port: 3003
+
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api/chat
+      backendRefs:
+        - name: chatservice
+          port: 3004
+
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /socket.io
+      backendRefs:
+        - name: chatservice
+          port: 3004
+
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api
+      backendRefs:
+        - name: authservice
+          port: 3001
+
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: frontend
+          port: 80
+{{- end }}

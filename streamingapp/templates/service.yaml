@@ -1,0 +1,24 @@
+
+{{- $names := dict "frontend" "frontend" "auth" "authservice" "streaming" "streamingservice" "admin" "adminservice" "chat" "chatservice" }}
+{{- range $key, $svc := .Values.services }}
+{{- if $svc.enabled }}
+{{- $appName := index $names $key }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $appName }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    app: {{ $appName }}
+spec:
+  type: {{ $svc.serviceType }}
+  selector:
+    app: {{ $appName }}
+  ports:
+    - name: http
+      port: {{ $svc.port }}
+      targetPort: {{ $svc.port }}
+      protocol: TCP
+{{- end }}
+{{- end }}
