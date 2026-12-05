@@ -225,6 +225,3 @@ helm list -n streamingapp
 helm history streamingapp -n streamingapp
 helm status streamingapp -n streamingapp
 kubectl rollout status deployment/streamingservice -n streamingapp
-
-END OF DOCUMENT
-===============
