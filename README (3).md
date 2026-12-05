@@ -354,3 +354,8 @@ kubectl get gateway streamingapp-gateway -n streamingapp
 The application endpoints should be tested through the Gateway,
 including authentication, video catalogue and streaming, administrative
 upload, and chat functionality.
+
+### Production Improvements
+
+For a production environment, I would further strengthen this deployment by separating application components into dedicated Kubernetes namespaces where appropriate and applying stricter RBAC permissions. I would configure HTTPS using TLS certificates and a custom domain to secure communication between users and the application. I would also improve autoscaling by configuring suitable CPU and memory requests, HPA policies, and cluster autoscaling based on workload demand. In addition, I would implement centralized monitoring, logging, alerting, automated backups, and regular security scanning to improve application availability, security, and maintainability.
+
